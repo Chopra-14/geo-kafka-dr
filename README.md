@@ -424,4 +424,4 @@ Include screenshots for:
 Konakalla Chopra Lakshmi Sathvika
 
 GitHub:
-https://github.com/Chopra-14
+ https://github.com/Chopra-14/geo-kafka-dr.git
