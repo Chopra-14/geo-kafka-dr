@@ -1,0 +1,15 @@
+Cycle Prevention Verification
+
+Verified that MirrorMaker2 prevents infinite topic replication loops.
+
+Observed replicated topics:
+- us.orders
+- us.user-events
+- eu.user-events
+
+Verified absence of recursive topics:
+- eu.us.user-events
+- us.eu.user-events
+- eu.us.orders
+
+This confirms that DefaultReplicationPolicy successfully prevents replication cycles.

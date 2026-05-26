@@ -1,0 +1,199 @@
+services:
+
+  zookeeper-us:
+    image: confluentinc/cp-zookeeper:7.6.0
+    container_name: zookeeper-us
+    hostname: zookeeper-us
+
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+
+    ports:
+      - "2181:2181"
+
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/localhost/2181'"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  kafka-us:
+    image: confluentinc/cp-kafka:7.6.0
+    container_name: kafka-us
+    hostname: kafka-us
+
+    depends_on:
+      zookeeper-us:
+        condition: service_healthy
+
+    ports:
+      - "9092:29092"
+
+    environment:
+      KAFKA_BROKER_ID: 1
+
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper-us:2181
+
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka-us:9092,PLAINTEXT_HOST://localhost:29092
+
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,PLAINTEXT_HOST://0.0.0.0:29092
+
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/localhost/9092'"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+    networks:
+      default:
+        aliases:
+          - us
+
+  zookeeper-eu:
+    image: confluentinc/cp-zookeeper:7.6.0
+    container_name: zookeeper-eu
+    hostname: zookeeper-eu
+
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+
+    ports:
+      - "2182:2181"
+
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/localhost/2181'"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  kafka-eu:
+    image: confluentinc/cp-kafka:7.6.0
+    container_name: kafka-eu
+    hostname: kafka-eu
+
+    depends_on:
+      zookeeper-eu:
+        condition: service_healthy
+
+    ports:
+      - "9093:39092"
+
+    environment:
+      KAFKA_BROKER_ID: 2
+
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper-eu:2181
+
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka-eu:9092,PLAINTEXT_HOST://localhost:39092
+
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,PLAINTEXT_HOST://0.0.0.0:39092
+
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/localhost/9092'"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+    networks:
+      default:
+        aliases:
+          - eu
+
+  mirrormaker2:
+    image: confluentinc/cp-kafka-connect:7.6.0
+    container_name: mirrormaker2
+    hostname: mirrormaker2
+
+    depends_on:
+      kafka-us:
+        condition: service_healthy
+      kafka-eu:
+        condition: service_healthy
+
+    ports:
+      - "8083:8083"
+
+    environment:
+      CONNECT_BOOTSTRAP_SERVERS: kafka-us:9092
+
+      CONNECT_REST_PORT: 8083
+      CONNECT_REST_ADVERTISED_HOST_NAME: mirrormaker2
+
+      CONNECT_GROUP_ID: mm2-group
+
+      CONNECT_CONFIG_STORAGE_TOPIC: mm2-configs
+      CONNECT_OFFSET_STORAGE_TOPIC: mm2-offsets
+      CONNECT_STATUS_STORAGE_TOPIC: mm2-status
+
+      CONNECT_CONFIG_STORAGE_REPLICATION_FACTOR: 1
+      CONNECT_OFFSET_STORAGE_REPLICATION_FACTOR: 1
+      CONNECT_STATUS_STORAGE_REPLICATION_FACTOR: 1
+
+      CONNECT_KEY_CONVERTER: org.apache.kafka.connect.storage.StringConverter
+      CONNECT_VALUE_CONVERTER: org.apache.kafka.connect.storage.StringConverter
+
+      CONNECT_INTERNAL_KEY_CONVERTER: org.apache.kafka.connect.json.JsonConverter
+      CONNECT_INTERNAL_VALUE_CONVERTER: org.apache.kafka.connect.json.JsonConverter
+
+      CONNECT_PLUGIN_PATH: /usr/share/java
+
+    volumes:
+      - ./mm2.properties:/etc/kafka/mm2.properties
+
+    command:
+      - bash
+      - -c
+      - |
+          sleep infinity
+
+  producer:
+    build:
+      context: ./producer
+
+    container_name: producer
+
+    depends_on:
+      kafka-us:
+        condition: service_healthy
+
+  consumer:
+    build:
+      context: ./consumer
+
+    container_name: consumer
+
+    depends_on:
+      kafka-us:
+        condition: service_healthy
+      kafka-eu:
+        condition: service_healthy
+
+  dashboard:
+    build:
+      context: ./dashboard
+
+    container_name: dashboard
+
+    depends_on:
+      kafka-us:
+        condition: service_healthy
+      kafka-eu:
+        condition: service_healthy
+      mirrormaker2:
+        condition: service_started
+
+    ports:
+      - "5000:5000"
